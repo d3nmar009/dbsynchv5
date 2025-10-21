@@ -1,0 +1,442 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("MYSQL_URL_MAIN")
+}
+
+model collection_details {
+  id                  Int       @id @default(autoincrement())
+  Account_Number      String    @db.VarChar(12)
+  AccountingCode      String?   @db.VarChar(15)
+  status              String    @db.Char(1)
+  BillNumber          String    @db.VarChar(15)
+  Book_Number         String    @db.VarChar(4)
+  Billing_Month       Int
+  Date_Paid           DateTime  @db.DateTime(0)
+  TwoPercent          Float?
+  FivePercent         Float?
+  transformer_deposit Float?
+  Penalty             Float?
+  Amount              Float
+  NonBillVat          Float?
+  TotalAmount         Float
+  Void                Int?
+  TellerCode          String    @db.VarChar(225)
+  posted              Int?
+  TOR                 Int?
+  Oebr                String    @db.VarChar(50)
+  RemovePenalty       Int?
+  download            Int?
+  deputized           Int?
+  islargeload         Boolean?
+  accountability      Int?
+  isMain              Int
+  DateModified        DateTime? @db.DateTime(0)
+  received_town       String?   @db.Char(2)
+  collection_TS       DateTime? @default(now()) @db.Timestamp(3)
+
+  @@unique([Account_Number, BillNumber, Billing_Month, Oebr, AccountingCode])
+  @@index([Account_Number, Billing_Month, Date_Paid, Void])
+  @@index([AccountingCode, Date_Paid])
+  @@index([Book_Number])
+  @@index([isMain, DateModified])
+  @@index([TellerCode, Date_Paid])
+  @@index([Oebr])
+  @@index([TOR])
+  @@index([Account_Number])
+  @@index([Billing_Month])
+  @@index([collection_TS])
+  @@index([collection_TS, Book_Number])
+  @@index([Date_Paid, TellerCode])
+  @@index([TellerCode])
+}
+
+model towncode {
+  id        Int    @id @default(autoincrement())
+  towncode  String @unique(map: "towncode") @db.Char(2)
+  town      String @unique(map: "town") @db.Char(50)
+  area_code String @db.Char(2)
+}
+
+model accounting_code1 {
+  id                     Int      @id @unique
+  parentId               Int?     @db.Int
+  AccountingCode         String   @unique(map: "AccountingCode") @db.VarChar(15)
+  code                   String?  @db.Char(50)
+  Description            String   @db.VarChar(225)
+  description_code       String?  @db.Char(50)
+  accountType            String?  @db.VarChar(50)
+  displayOnCashInvoice   Int      @db.TinyInt
+  displayOnTor           Int      @db.TinyInt
+  Vat                    Float?
+  Amount                 Float?
+  created_at             DateTime @default(now()) @db.Timestamp(0)
+  updated_at             DateTime @default(now()) @db.Timestamp(3)
+  added_accounting_code  Int?
+  is_vat                 Int?
+  depository_town_code   String?
+  bank_account_name      String?
+  direct_deposit_account Boolean? @default(false)
+
+  // Self-relation fields
+  parent    accounting_code1?  @relation("ParentChildRelation", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  children  accounting_code1[] @relation("ParentChildRelation")
+  a_deposit a_deposit[]
+
+  non_billcollectionaccounts nonbillcollectionaccounts[]
+  nonbill_trasaction         nonbill_trasaction[]
+  tor_accounts               tor_accounts[]
+
+  @@index([parentId], map: "parentId")
+}
+
+model tor_accounts {
+  id                  String  @id @unique @default(uuid())
+  tor_id              String
+  original_account_id String? @unique
+
+  accounting_id            Int
+  amount                   Float
+  adjusted_amount          Float?
+  is_deleted               Boolean?                   @default(false)
+  tor_account_ts           DateTime?
+  tor_data                 tor_data                   @relation(fields: [tor_id], references: [id], onUpdate: Cascade, onDelete: Restrict) // Relationship setup
+  account_data             accounting_code1           @relation(fields: [accounting_id], references: [id], onUpdate: Cascade, onDelete: Restrict) // Relationship setup
+  // Self-relation fields
+  original_account_data    tor_accounts?              @relation("TorAccountSelfRelation", fields: [original_account_id], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  derived_accounts         tor_accounts?              @relation("TorAccountSelfRelation")
+  tor_accounts_adjustments tor_accounts_adjustments[]
+}
+
+model tor_data {
+  id                      String                  @id @default(uuid())
+  tor_no                  String                  @unique
+  transaction_date        DateTime                @db.Date
+  total_amount            Float
+  received_from           String
+  address                 String?
+  is_void                 Boolean?                @default(false)
+  user                    String
+  transaction_type        String?
+  tor_data_ts             DateTime?
+  tor_transaction_name_id String?
+  tor_accounts            tor_accounts[] // One-to-Many relationship
+  isMain                  Boolean?
+  townCode                String
+  is_bapa_wholebill       Boolean?                @default(false)
+  branch_created_code     String?                 @db.Char(2)
+  // Relation to a_tor_transaction_name
+  tor_transaction_name    a_tor_transaction_name? @relation(fields: [tor_transaction_name_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+}
+
+model a_tor_transaction_name {
+  id         String   @id @default(uuid())
+  name       String   @db.VarChar(255)
+  updated_at DateTime @default(now()) @db.Timestamp(3)
+
+  // Relation to tor_data
+  tor_data tor_data[]
+}
+
+model tor_accounts_adjustments {
+  id              String       @id @unique @default(uuid())
+  tor_accounts_id String
+  debit           Float
+  credit          Float
+  tor_account     tor_accounts @relation(fields: [tor_accounts_id], references: [id], onUpdate: Cascade, onDelete: Restrict)
+}
+
+model nonbillcollectionaccounts {
+  id                          String    @unique() @db.Char(25)
+  ciNoId                      String    @db.Char(17)
+  accountingCodeId            Int
+  accounting_code             String    @db.Char(15)
+  netAmount                   Float
+  vat                         Float
+  total                       Float
+  nonbillcollectionaccountsTS DateTime?
+
+  accountName accounting_code1 @relation(fields: [accountingCodeId], references: [id])
+
+  // Define a relation to the nonbillcollection model
+  nonbillcollection nonbillcollection @relation("NonBillCollectionAccounts", fields: [ciNoId], references: [ciNo])
+}
+
+model nonbillcollection {
+  ciNo                        String                      @unique(map: "ciNo") @db.Char(17)
+  tellerNo                    Int
+  town_code                   String?                     @db.Char(02)
+  accountNo                   String                      @db.Char(12)
+  consumerType                String                      @db.Char(20)
+  invoiceTo                   String                      @db.Char(100)
+  address                     String                      @db.Char(100)
+  oscaPwdIdNo                 String                      @db.Char(50)
+  tin                         String                      @db.Char(20)
+  referenceNo                 String                      @db.Char(20)
+  netAmount                   Float
+  vat                         Float
+  total                       Float
+  ewtTwoPercent               Float
+  ewtFivePercent              Float
+  csPWDDiscount               Float
+  totalPaymentDue             Float
+  void                        Boolean                     @default(false)
+  userName                    String                      @db.Char(20)
+  tellerCode                  String                      @db.Char(20)
+  transactionNameId           Int?
+  transactionDate             DateTime                    @default(now()) @db.DateTime(0)
+  nonbillcollection_timestamp DateTime                    @default(now()) @db.Timestamp(3)
+  branch_created_code         String?                     @db.Char(2)
+  // Define the relation to nonbillcollectionaccounts
+  nonbillcollectionaccounts   nonbillcollectionaccounts[] @relation("NonBillCollectionAccounts")
+  transaction_name            nonbilltransactionname?     @relation(fields: [transactionNameId], references: [id], onDelete: Cascade, map: "nonbill_transaction_id")
+
+ @@unique([ciNo, branch_created_code])
+}
+
+model nonbilltransactionname {
+  id                        Int                  @id @unique(map: "id") @default(autoincrement())
+  name                      String               @unique(map: "name") @db.Char(50)
+  nonbilltransactionname_TS DateTime             @default(now()) @db.Timestamp(3)
+  nonbill_trasaction        nonbill_trasaction[]
+  nonbillcollection         nonbillcollection[]
+}
+
+model nonbill_trasaction {
+  id                     Int                    @id @default(autoincrement())
+  transactionNameId      Int
+  accountCodeId          Int
+  updated_at             DateTime?              @default(now()) @db.Timestamp(3)
+  accounting_code1       accounting_code1       @relation(fields: [accountCodeId], references: [id], onDelete: Cascade, map: "nonbill_trasaction_ibfk_1")
+  nonbilltransactionname nonbilltransactionname @relation(fields: [transactionNameId], references: [id], onDelete: Cascade, map: "transactionNameId")
+
+  @@index([accountCodeId], map: "accountCodeId")
+  @@index([transactionNameId], map: "transactionNameId")
+}
+
+model a_dcp_name {
+  id         String @id @default(uuid())
+  parentName String
+  name       String
+}
+
+model a_transaction_entries {
+  id                      String    @id @default(uuid()) @db.Char(255)
+  town_code               String    @db.Char(2)
+  date                    DateTime
+  coh_balance_yesterday   Float
+  coh_balance             Float
+  cib_balance_yesterday   Float
+  cib_balance             Float
+  petty_balance_yesterday Float
+  petty_balance           Float
+  tf_balance_yesterday    Float
+  tf_balance              Float
+  check_amount_q1         Float     @default(0)
+  check_amount_consumer   Float     @default(0)
+  bills_amount            Float     @default(0)
+  coin_amount             Float     @default(0)
+  is_deleted              Boolean?  @default(false)
+  updated_at              DateTime? @default(now()) @db.Timestamp(3)
+  branch_created_code     String?   @db.Char(2)
+
+  collections          a_collection[]
+  returned_checks      a_returned_check[]
+  deposits             a_deposit[]
+  collection_pick_ups  a_collection_pick_up[]
+  funds                a_fund[]
+  cash_in_bank_records a_cash_in_bank[]
+}
+
+model a_collection {
+  id                   String                @id @default(uuid()) @db.Char(255)
+  tor_range            String                @db.Char(20)
+  amount               Float
+  transaction_entry_id String                @db.Char(255)
+  is_deleted           Boolean?              @default(false)
+  updated_at           DateTime?             @default(now()) @db.Timestamp(3)
+  transaction_entry    a_transaction_entries @relation(fields: [transaction_entry_id], references: [id])
+}
+
+model a_returned_check {
+  id                        String                        @id @default(uuid()) @db.Char(255)
+  type                      Int                           @db.TinyInt
+  date_returned             DateTime?
+  date_paid                 DateTime?
+  amount                    Float
+  bank_account_no           Int?
+  reason                    String?                       @db.Char(200)
+  transaction_entry_id      String                        @db.Char(255)
+  is_deleted                Boolean                       @default(false)
+  updated_at                DateTime?                     @default(now()) @db.Timestamp(3)
+  returned_check_collection a_returned_check_collection[]
+  transaction_entry         a_transaction_entries         @relation(fields: [transaction_entry_id], references: [id])
+}
+
+model a_returned_check_collection {
+  id                  String           @id @default(uuid()) @db.Char(255)
+  a_returned_check_id String           @db.Char(255)
+  Oebr                String?          @db.Char(20)
+  is_deleted          Boolean          @default(false)
+  updated_at          DateTime?        @default(now()) @db.Timestamp(3)
+  returned_check      a_returned_check @relation(fields: [a_returned_check_id], references: [id])
+}
+
+model a_deposit {
+  id                   String                @id @default(uuid()) @db.Char(255)
+  deposit_type         Int                   @default(1)
+  date_deposited       DateTime?
+  date_collected       DateTime?
+  is_cash              Int                   @default(1)
+  check_no             String?               @db.Char(20)
+  bank_account_no      Int?
+  amount               Float?
+  transaction_entry_id String                @db.Char(255)
+  account_no           String?               @db.Char(12)
+  remarks              String?               @db.Char(200)
+  is_deleted           Boolean?              @default(false)
+  updated_at           DateTime?             @default(now()) @db.Timestamp(3)
+  transaction_entry    a_transaction_entries @relation(fields: [transaction_entry_id], references: [id])
+  account              accounting_code1?     @relation(fields: [bank_account_no], references: [id])
+}
+
+model a_collection_pick_up {
+  id                   String                @id @default(uuid()) @db.Char(255)
+  date_collection      DateTime?
+  pick_up_by           Int
+  amount               Float
+  is_cash              Int                   @db.TinyInt
+  check_no             String                @db.Char(20)
+  remarks              String                @db.Char(200)
+  transaction_entry_id String                @db.Char(255)
+  is_deleted           Boolean?              @default(false)
+  updated_at           DateTime?             @default(now()) @db.Timestamp(3)
+  transaction_entry    a_transaction_entries @relation(fields: [transaction_entry_id], references: [id])
+}
+
+model a_fund {
+  id                   String                @id @default(uuid()) @db.Char(255)
+  type                 Int                   @db.TinyInt
+  trans_type           Int                   @db.TinyInt
+  check_pcv_no         String
+  amount               Float
+  transaction_entry_id String
+  is_deleted           Boolean?              @default(false)
+  updated_at           DateTime?             @default(now()) @db.Timestamp(3)
+  transaction_entry    a_transaction_entries @relation(fields: [transaction_entry_id], references: [id])
+}
+
+model a_cash_in_bank {
+  id                         String                @id @default(uuid()) @db.Char(255)
+  deposit                    Float
+  interest_earned            Float
+  erroneous_consumer_deposit Float
+  bank_credit                Float
+  disbursement               Float
+  withdrawal_by_main_office  Float
+  returned_check             Float
+  bank_charges               Float
+  transaction_entry_id       String
+  is_deleted                 Boolean?              @default(false)
+  updated_at                 DateTime?             @default(now()) @db.Timestamp(3)
+  transaction_entry          a_transaction_entries @relation(fields: [transaction_entry_id], references: [id])
+}
+
+model time_stamp_receiver {
+  id         Int      @id @default(autoincrement())
+  town_code  String
+  table_name String
+  time_stamp DateTime @db.Timestamp(3)
+}
+
+model master {
+  id                             Int      @id @default(autoincrement())
+  town_code                      String   @db.Text
+  Account_Number                 String   @unique
+  Book_Number                    String   @db.Char(4)
+  Sequence_no                    Int
+  Account_Name                   String   @db.VarChar(225)
+  Address                        String   @db.VarChar(225)
+  Type_of_Occupancy              String   @db.VarChar(2)
+  islargeload                    Int      @db.TinyInt
+  Multiplier                     Int      @db.SmallInt
+  Meter_Number                   String   @db.VarChar(20)
+  meter_seal_no1                 String?  @db.VarChar(10)
+  meter_seal_no2                 String?  @db.VarChar(10)
+  Brand                          String   @db.VarChar(225)
+  Meter_Type                     String   @db.VarChar(225)
+  Status                         String   @db.VarChar(1)
+  Feeder                         Int      @db.TinyInt
+  Reading                        Decimal  @db.Decimal(11, 2)
+  Last_Reading_Date              DateTime @db.Date
+  two_percent                    String   @db.Char(1)
+  five_percent                   String   @db.Char(1)
+  senior_citizen                 Int
+  accountability                 Int
+  senior_cit_expired             DateTime @db.Date
+  contact_number                 String   @db.VarChar(13)
+  date_update_number             DateTime @db.Date
+  kw_add_from_cm                 Decimal  @db.Decimal(10, 1)
+  mtr_change                     String   @db.Char(1)
+  cm_old_reading                 Decimal  @db.Decimal(11, 2)
+  cm_initial_reading             Decimal  @db.Decimal(11, 2)
+  cm_date                        DateTime @db.Date
+  Date_Created                   DateTime @db.Date
+  accountable_mrd_code           String   @db.VarChar(32)
+  pole_rental                    Decimal  @db.Decimal(11, 6)
+  transformer_rental             Decimal  @db.Decimal(11, 6)
+  tsf_deposit_refund             Decimal  @db.Decimal(11, 6)
+  username                       String   @db.VarChar(2258)
+  nearest_consumer               String   @db.VarChar(225)
+  streetlights_kwh               Decimal  @db.Decimal(11, 2)
+  field_findings_code            String   @db.Char(3)
+  is_field_finding_completed     Boolean
+  isMain                         Boolean
+  user_last_update               String
+  Date_Modified                  DateTime @db.DateTime(0)
+  is_lifeliner                   Int      @db.TinyInt
+  lifeliner_applied              DateTime @db.Date
+  lifeliner_expired              DateTime @db.Date
+  lifeliner_accountable_fullname String   @db.Char(100)
+  systemloss_passon_amount       Decimal  @db.Decimal(11, 2)
+  isbapa                         Boolean
+  isNetMetering                  Boolean
+  netMeteringReading             Decimal  @db.Decimal(11, 4)
+  recMeteringReading             Decimal  @db.Decimal(11, 4)
+  master_TS                      DateTime @default(now()) @db.Timestamp(0)
+  tin_no                         String   @db.Char(20)
+  recMeteringMultiplier          Int
+
+  @@index([Account_Name], map: "Account_Name")
+  @@index([Account_Number], map: "Account_Number")
+  @@index([Book_Number], map: "Book_Number")
+  @@index([Status], map: "Status")
+  @@index([contact_number], map: "contact_number")
+  @@index([islargeload], map: "islargeload")
+  @@index([senior_cit_expired], map: "senior_cit_expired")
+}
+
+model discoactive_dtl {
+  id             Int      @id @default(autoincrement())
+  account_number String
+  Status         String
+  disco_date     DateTime @db.Date
+  date_modified  DateTime
+  updated_at     DateTime @default(now()) @db.Timestamp(3)
+}
+
+model net_metering_debit {
+  id                  Int      @id @default(autoincrement())
+  Account_Number      String   @db.Char(12)
+  Billing_Month       Int
+  debit_amount        Decimal  @db.Decimal(11, 2)
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+  branch_created_code String   @db.Char(2)
+
+  @@unique([Account_Number, Billing_Month])
+  @@map("net_metering_debit") // maps to the actual table name
+}
