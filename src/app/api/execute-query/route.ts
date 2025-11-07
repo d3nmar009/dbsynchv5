@@ -27,21 +27,14 @@ export async function POST(req: NextRequest) {
         // const result0 = await branch.$executeRawUnsafe(query0);
 
         /// PAPATAGBUHIN KO ULIT KASE DI NAG EXECUTE KAHAPON
-        const query1 = `ALTER TABLE nonbillcollection ADD transactionNameId INT NULL AFTER tellerCode;` 
-        const result1 = await branch.$executeRawUnsafe(query1);
-        const query2 = `ALTER TABLE nonbillcollection ADD FOREIGN KEY (transactionNameId) REFERENCES nonbilltransactionname(id) ON DELETE RESTRICT ON UPDATE CASCADE;`
-        const result2 = await branch.$executeRawUnsafe(query2);
+        // const query1 = "CREATE TABLE `tor_accounts_adjustments` (`id` char(36) NOT NULL,`tor_accounts_id` char(36) NOT NULL,`debit` decimal(11,2) NOT NULL,`credit` decimal(11,2) NOT NULL,KEY `tor_accounts_id` (`tor_accounts_id`),CONSTRAINT `tor_accounts_adjustments_ibfk_1` FOREIGN KEY (`tor_accounts_id`) REFERENCES `tor_accounts` (`id`) ON DELETE CASCADE ON UPDATE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;"; 
         
-
-        // const query1 = `ALTER TABLE net_metering_debit ADD branch_created_code CHAR(2) NOT NULL DEFAULT '${town}' AFTER updated_at;`
-        // const result1 = await branch.$executeRawUnsafe(query1);
-
-        // const query2 = `ALTER TABLE net_metering_debit CHANGE updated_at updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3);`
-        // const result2 = await branch.$executeRawUnsafe(query2);
-
-
+        const query1 = `ALTER TABLE tor_accounts ADD UNIQUE(tor_id, accounting_id, amount);`;
+  
         
-        // console.log(result2);
+        await branch.$executeRawUnsafe(query1);
+        // await branch.$executeRawUnsafe(query2);
+
         return NextResponse.json("ok");
     } catch (err: any) {
         console.error(err);

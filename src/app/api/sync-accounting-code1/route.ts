@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prismaMain, getBranchClient } from '@/lib/prisma';
+import { isFirstDayOfMonth } from 'date-fns';
+import { equal } from 'assert';
 
 export const runtime = 'nodejs';
 
@@ -45,32 +47,33 @@ export async function POST(req: NextRequest) {
         const { town } = (await req.json()) as Payload;
         const timestamp = new Date(Date.now() + 8 * 60 * 60 * 1000);
         const tableSettings: TableSetting[] = [
+
+
             { tsTable: 'net_metering_debit', name: 'net_metering_debit', uniqueColumn: ['Account_Number', 'Billing_Month'], branchCol: 'branch_created_code', timeStampTable: 'updated_at', removeId: true, synchOption: 0, synchMainCodeToBranch: false },
-            { tsTable: 'discoactive_dtl', name: 'discoactive_dtl', uniqueColumn: [], branchCol: null, timeStampTable: 'updated_at', removeId: true, synchOption: 1, insertOnly: true, synchMainCodeToBranch:false },
-            
-            { tsTable: 'accounting_code', name: 'accounting_code1', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'nonbilltransactionname', name: 'nonbilltransactionname', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'nonbilltransactionname_TS', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_tor_transaction_name', name: 'a_tor_transaction_name', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'tor_data', name: 'tor_data', uniqueColumn: ['id'], branchCol: 'branch_created_code', timeStampTable: 'tor_data_ts', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'nonbill_trasaction', name: 'nonbill_trasaction', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'nonbillcollection', name: 'nonbillcollection', uniqueColumn: ['ciNo','branch_created_code'], branchCol: 'branch_created_code', timeStampTable: 'nonbillcollection_timestamp', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_collection', name: 'a_collection', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            
-            { tsTable: 'a_returned_check', name: 'a_returned_check', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_deposit', name: 'a_deposit', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_collection_pick_up', name: 'a_collection_pick_up', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_fund', name: 'a_fund', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_cash_in_bank', name: 'a_cash_in_bank', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-           
-            
-            
-            { tsTable: 'tor_accounts', name: 'tor_accounts', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'tor_account_ts', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'nonbillcollectionaccounts', name: 'nonbillcollectionaccounts', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'nonbillcollectionaccountsTS', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            { tsTable: 'a_returned_check_collection', name: 'a_returned_check_collection', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch:false },
-            
+            { tsTable: 'discoactive_dtl', name: 'discoactive_dtl', uniqueColumn: [], branchCol: null, timeStampTable: 'updated_at', removeId: true, synchOption: 1, insertOnly: true, synchMainCodeToBranch: false },
+
+            { tsTable: 'accounting_code', name: 'accounting_code1', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'nonbilltransactionname', name: 'nonbilltransactionname', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'nonbilltransactionname_TS', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_transaction_entries', name: 'a_transaction_entries', uniqueColumn: ['id'], branchCol: "branch_created_code", timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: true },
+            { tsTable: 'a_tor_transaction_name', name: 'a_tor_transaction_name', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'tor_data', name: 'tor_data', uniqueColumn: ['id'], branchCol: 'branch_created_code', timeStampTable: 'tor_data_ts', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'nonbill_trasaction', name: 'nonbill_trasaction', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'nonbillcollection', name: 'nonbillcollection', uniqueColumn: ['ciNo', 'branch_created_code'], branchCol: 'branch_created_code', timeStampTable: 'nonbillcollection_timestamp', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_collection', name: 'a_collection', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+
+            { tsTable: 'a_returned_check', name: 'a_returned_check', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_deposit', name: 'a_deposit', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_collection_pick_up', name: 'a_collection_pick_up', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_fund', name: 'a_fund', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_cash_in_bank', name: 'a_cash_in_bank', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+
+            { tsTable: 'tor_accounts', name: 'tor_accounts', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'tor_account_ts', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'nonbillcollectionaccounts', name: 'nonbillcollectionaccounts', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'nonbillcollectionaccountsTS', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+            { tsTable: 'a_returned_check_collection', name: 'a_returned_check_collection', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 1, insertOnly: false, groupSync: true, synchMainCodeToBranch: false },
+
             // { tsTable: 'accounting_code', name: 'accounting_code1', uniqueColumn: ['id'], branchCol: null, timeStampTable: 'updated_at', removeId: false, synchOption: 0, insertOnly: false, groupSync: true },
-            
-            
+            //12-28267
+
             // { tsTable: 'discoactive_dtl', name: 'discoactive_dtl', uniqueColumn: 'id', timeStampTable: 'updated_at', removeId: true, addConditions: null, compareCodition: null, synchOption: 1, insertOnly: true },
             //  { tsTable: 'master', name: 'master', uniqueColumn: 'Account_Number', timeStampTable: 'master_TS', removeId: true, addConditions: null, compareCodition: null, synchOption: 1 },
             // {  tsTable: 'crs', name: 'accounting_code1', uniqueColumn: 'id', timeStampTable: 'updated_at', removeId: false, addConditions: null, compareCodition: null, synchOption: 0 },
@@ -88,13 +91,13 @@ export async function POST(req: NextRequest) {
         for (const ts of tableSettings) {
             try {
                 //Don't synch if the town is Pitogo and Perez
-                if(town === '38' || town === '22') {
-                    if(ts.groupSync) {
+                if (town === '38' || town === '22') {
+                    if (ts.groupSync) {
                         continue;
                     }
                 }
                 let row: any;
-                 row = await prismaMain.time_stamp_receiver.findFirst({ where: { table_name: ts.tsTable, town_code: town } });
+                row = await prismaMain.time_stamp_receiver.findFirst({ where: { table_name: ts.tsTable, town_code: town } });
                 if (!row) {
                     await prismaMain.time_stamp_receiver.create({ data: { table_name: ts.tsTable, town_code: town, time_stamp: new Date('2025-08-01 01:56:09.039') } });
                     row = await prismaMain.time_stamp_receiver.findFirst({ where: { table_name: ts.tsTable, town_code: town } });
@@ -102,6 +105,7 @@ export async function POST(req: NextRequest) {
                     // if (ts.groupSync) break;
                     // continue;
                 }
+                // row.time_stamp = new Date('2025-09-01 01:00:00');
 
                 const result = await syncTableChanges(
                     ts.name,
@@ -120,11 +124,11 @@ export async function POST(req: NextRequest) {
 
                 await prismaMain.time_stamp_receiver.update({ where: { id: row.id }, data: { time_stamp: timestamp } });
             } catch (err: any) {
-                
+
                 results.push({ [ts.name]: { error: err?.message ?? 'Unknown error' } });
                 if (ts.groupSync) break;
             }
-            
+
         }
         console.log(results);
         return NextResponse.json(results);
@@ -161,17 +165,17 @@ async function syncTableChanges(
 
         let where: any = { [timestampField]: { gt: sinceTimestamp } };
         if (branchCol) {
-            if(synchMainCodeToBranch) {
-                where = { ...where, [branchCol]: {in: [town, '01', town]}};
+            if (synchMainCodeToBranch) {
+                where = { ...where, [branchCol]: { in: [town, '01', town] } };
             } else {
-                where = { ...where, [branchCol]: {in: [town]}};
+                where = { ...where, [branchCol]: { in: [town] } };
             }
         }
-        
+
         let mainRecords = [];
 
         if (syncOption === 0) {
-             mainRecords = await mainClientModel.findMany({ where });
+            mainRecords = await mainClientModel.findMany({ where });
         }
 
 
@@ -220,7 +224,7 @@ async function buildRecordsToUpsert(
                 uniqueColumn.every(column => {
                     const col = column.trim();
                     return candidate[col] === record[col];
-                }) 
+                })
         );
         if (matching) {
             if (record[timestampField] > matching[timestampField]) {
@@ -256,14 +260,14 @@ async function upsertRecords(
             for (const col of trimmed) compoundObj[col] = record[col];
             uniqueWhere = { [compoundKey]: compoundObj };
         }
-        if(insertOnly) {
+        if (insertOnly) {
             try {
                 await clientModel.create({
                     data: record,
                 });
                 inserted++;
             } catch (err: any) {
-                
+
             }
             continue;
         }
@@ -273,9 +277,14 @@ async function upsertRecords(
         if (existingRecord && new Date(record[timestampField]) > new Date(existingRecord[timestampField]) && !insertOnly) {
             const updateData: any = { ...record };
             uniqueColumn.forEach(column => delete updateData[column]);
+            try {
+                await clientModel.update({ where: uniqueWhere, data: updateData });
+                updated++;
+            } catch (err: any) {
+                console.error(`error updating record with key ${JSON.stringify(uniqueWhere)}: ${err.message ?? 'Unknown error'}`);
+                // throw new Error(`error updating record with key ${JSON.stringify(uniqueWhere)}: ${err.message ?? 'Unknown error'}`);
 
-            await clientModel.update({ where: uniqueWhere, data: updateData });
-            updated++;
+            }
         } else {
             try {
                 await clientModel.create({
@@ -283,7 +292,9 @@ async function upsertRecords(
                 });
                 inserted++;
             } catch (err: any) {
-                console.error('error inserting record with key', uniqueWhere);
+                console.error(`error inserting record with key ${JSON.stringify(uniqueWhere)}: ${err.message ?? 'Unknown error'}`);
+                // throw new Error(`error inserting record with key ${JSON.stringify(uniqueWhere)}: ${err.message ?? 'Unknown error'}`);
+
             }
         }
     }

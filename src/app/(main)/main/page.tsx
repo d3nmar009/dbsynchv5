@@ -5,8 +5,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Info, Play, CheckCircle, XCircle } from 'lucide-react';
+import { Info, Play, CheckCircle, XCircle, Settings as SettingsIcon } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 
 type Town = { towncode: string; town: string };
 
@@ -22,6 +24,17 @@ export default function MainPage() {
   const [execLoading, setExecLoading] = React.useState<boolean>(false);
   const isSyncing = React.useMemo(() => Object.values(rowLoading).some(Boolean), [rowLoading]);
 
+  // Auto-sync settings
+  const [autoEnabled, setAutoEnabled] = React.useState<boolean>(false);
+  const [autoMinutes, setAutoMinutes] = React.useState<number>(5);
+  const [settingsOpen, setSettingsOpen] = React.useState<boolean>(false);
+  const scheduleRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isRunningRef = React.useRef<boolean>(false);
+  const [nextRunAt, setNextRunAt] = React.useState<number | null>(null);
+  const [nowTs, setNowTs] = React.useState<number>(Date.now());
+  const tickRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const onSynchRef = React.useRef<() => Promise<void>>(async () => {});
+
   React.useEffect(() => {
     (async () => {
       try {
@@ -35,19 +48,39 @@ export default function MainPage() {
     })();
   }, []);
 
-  // Toggle secret action button on Alt+O
+  // Load persisted config
   React.useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === 'o' || e.key === 'O')) {
-        e.preventDefault();
-        setShowSecret((v) => !v);
+    try {
+      const raw = localStorage.getItem('main.autoSync');
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        if (typeof cfg?.enabled === 'boolean') setAutoEnabled(cfg.enabled);
+        if (typeof cfg?.minutes === 'number' && cfg.minutes > 0) setAutoMinutes(cfg.minutes);
       }
-      if (e.key === 'Escape') {
-        setShowSecret(false);
-      }
+    } catch {}
+  }, []);
+
+  // Persist config
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('main.autoSync', JSON.stringify({ enabled: autoEnabled, minutes: autoMinutes }));
+    } catch {}
+  }, [autoEnabled, autoMinutes]);
+
+  // Tick every second for countdown
+  React.useEffect(() => {
+    tickRef.current = setInterval(() => setNowTs(Date.now()), 1000);
+    return () => {
+      if (tickRef.current) clearInterval(tickRef.current);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const clearSchedule = React.useCallback(() => {
+    if (scheduleRef.current) {
+      clearTimeout(scheduleRef.current);
+      scheduleRef.current = null;
+    }
+    setNextRunAt(null);
   }, []);
 
   const syncTown = async (towncode: string) => {
@@ -73,16 +106,75 @@ export default function MainPage() {
     }
   };
 
-  const onSynch = async () => {
-    if (!selectedTown) {
-      for (const t of towns) {
-        // eslint-disable-next-line no-await-in-loop
-        await syncTown(t.towncode);
+  const onSynch = React.useCallback(async () => {
+    if (isRunningRef.current || execLoading) return;
+    if (autoEnabled) clearSchedule();
+    isRunningRef.current = true;
+    try {
+      if (!selectedTown) {
+        for (const t of towns) {
+          // eslint-disable-next-line no-await-in-loop
+          await syncTown(t.towncode);
+        }
+      } else {
+        await syncTown(selectedTown);
       }
-    } else {
-      await syncTown(selectedTown);
+    } finally {
+      isRunningRef.current = false;
+      if (autoEnabled && autoMinutes > 0 && towns.length > 0) {
+        const ms = autoMinutes * 60 * 1000;
+        setNextRunAt(Date.now() + ms);
+        scheduleRef.current = setTimeout(() => {
+          onSynchRef.current();
+        }, ms);
+      }
     }
-  };
+  }, [execLoading, autoEnabled, autoMinutes, towns, selectedTown, clearSchedule]);
+
+  React.useEffect(() => {
+    onSynchRef.current = onSynch;
+  }, [onSynch]);
+
+  // Keyboard toggle for secret button (Alt+O to toggle, Escape to hide)
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === 'o' || e.key === 'O')) {
+        e.preventDefault();
+        setShowSecret((v) => !v);
+      }
+      if (e.key === 'Escape') {
+        setShowSecret(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Replace previous scheduleNext usage with a stable effect
+  React.useEffect(() => {
+    clearSchedule();
+    if (autoEnabled && autoMinutes > 0 && towns.length > 0) {
+      const ms = autoMinutes * 60 * 1000;
+      setNextRunAt(Date.now() + ms);
+      scheduleRef.current = setTimeout(() => {
+        onSynchRef.current();
+      }, ms);
+    }
+    return () => clearSchedule();
+  }, [autoEnabled, autoMinutes, towns.length, clearSchedule]);
+
+  const nextLabel = React.useMemo(() => {
+    if (!autoEnabled) return 'Auto-sync off';
+    if (isSyncing) return 'Auto-sync running…';
+    if (nextRunAt) {
+      const ms = Math.max(0, nextRunAt - nowTs);
+      const total = Math.ceil(ms / 1000);
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `Next auto-sync: ${m}:${String(s).padStart(2, '0')}`;
+    }
+    return 'Auto-sync waiting…';
+  }, [autoEnabled, isSyncing, nextRunAt, nowTs]);
 
   const onExecute = async () => {
     const executeForTown = async (towncode: string) => {
@@ -126,8 +218,18 @@ export default function MainPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Main</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-300">Welcome to the main dashboard.</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Main</h1>
+          <p className="mt-2 text-slate-600 dark:text-slate-300">Welcome to the main dashboard.</p>
+        </div>
+        <div className="pt-1 flex items-center gap-3">
+          <span className={`text-xs ${autoEnabled ? 'text-slate-500' : 'text-slate-400'}`}>{nextLabel}</span>
+          <Button variant="outline" size="icon" title="Settings" onClick={() => setSettingsOpen(true)}>
+            <SettingsIcon className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
 
       <div className="mt-6 rounded-xl border p-4 shadow-sm">
         <form className="grid grid-cols-1 gap-4 md:grid-cols-12">
@@ -159,7 +261,7 @@ export default function MainPage() {
               className="ml-auto"
               disabled={isSyncing || execLoading || towns.length === 0}
             >
-              {isSyncing ? (
+              {isSyncing || isRunningRef.current ? (
                 <span className="inline-flex items-center gap-2">
                   <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/70 border-t-transparent" />
                   Synching…
@@ -338,6 +440,32 @@ export default function MainPage() {
           <div className="border-t px-4 py-3 text-sm text-red-600">{globalError}</div>
         ) : null}
       </div>
+
+      {/* Settings modal */}
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Auto sync settings</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <Label className="text-sm">Enable auto-sync</Label>
+              <Switch checked={autoEnabled} onCheckedChange={setAutoEnabled} />
+            </div>
+            <div className="grid grid-cols-3 items-center gap-3">
+              <Label className="text-sm col-span-2">Interval (minutes)</Label>
+              <Input
+                type="number"
+                min={1}
+                value={autoMinutes}
+                onChange={(e) => setAutoMinutes(Math.max(1, Number(e.target.value) || 1))}
+              />
+            </div>
+            <p className="text-xs text-slate-500">When enabled, "Synch" runs every {autoMinutes} minute(s). The interval waits between completed runs.</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {showSecret ? (
         <button
           type="button"

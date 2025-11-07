@@ -11,6 +11,7 @@ import { Select as UiSelect, SelectContent as UiSelectContent, SelectItem as UiS
 import React from 'react';
 import { CheckCircle2, List } from 'lucide-react';
 
+
 type CompareTownResponse = {
     town: string;
     main: { count: number; totalAmount: number };
@@ -101,19 +102,6 @@ export default function CheckingPage() {
         }
     };
 
-    const runSelected = async () => {
-        if (!selectedTown) return;
-        await runCheck(selectedTown);
-    };
-
-    const runAll = async () => {
-        for (const t of towns) {
-            // sequential to avoid hammering DBs
-            // eslint-disable-next-line no-await-in-loop
-            await runCheck(t.towncode);
-        }
-    };
-
     const updateCollection = async (towncode: string, target: 'main' | 'branch') => {
         setRowUpdating((s) => ({ ...s, [towncode]: true }));
         setRowUpdateSummary((s) => ({ ...s, [towncode]: '' }));
@@ -157,6 +145,19 @@ export default function CheckingPage() {
         setDiffSelectedDay(firstDay);
         setDiffOpenTown(towncode);
         if (firstDay) void fetchRowDiffs(towncode, firstDay);
+    };
+
+    const runSelected = async () => {
+        if (!selectedTown) return;
+        await runCheck(selectedTown);
+    };
+
+    const runAll = async () => {
+        for (const t of towns) {
+            // sequential to avoid hammering DBs
+            // eslint-disable-next-line no-await-in-loop
+            await runCheck(t.towncode);
+        }
     };
 
     return (
